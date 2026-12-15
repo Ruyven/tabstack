@@ -58,6 +58,7 @@ interface SessionStore extends ThumbStore {
 	stack?: number[];
 	usedAt?: Record<string, number>;
 	inCall?: Record<string, number[]>;
+	front?: Record<string, number>; // window id -> its front tab (closing.ts)
 }
 
 let stack: number[] = []; // tab ids, most recent first
@@ -99,7 +100,10 @@ async function load() {
 	for (const [id, frames] of Object.entries(saved.inCall ?? {})) {
 		if (ids.has(Number(id))) inCall.set(Number(id), new Set(frames));
 	}
-	for (const t of tabs) if (t.active) closeRedirect.seed(t.windowId, t.id!);
+	closeRedirect.restore(
+		saved.front,
+		tabs.filter((t) => t.active).map((t) => ({ windowId: t.windowId, tabId: t.id! })),
+	);
 	await thumbnails.load(saved, tabs);
 }
 
@@ -165,6 +169,7 @@ const closeRedirect = createCloseRedirect({
 	touch,
 	activate: (tabId) => api.tabs.update(tabId, { active: true }),
 	tabsIn: async (windowId) => (await api.tabs.query({ windowId })).map((t) => t.id!),
+	saveFront: (front) => api.storage.session.set({ front }),
 	now: () => Date.now(),
 });
 

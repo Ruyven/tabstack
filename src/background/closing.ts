@@ -7,6 +7,10 @@
 // pick is held back from the stack when it's heard after the closing, and
 // taken off again when it's heard before. Kept apart from the browser so it
 // can be tested.
+//
+// Each window's front tab is kept in storage.session too: Chrome stops the
+// service worker when it's idle and starts it again for the closing, by
+// which time the closed tab is gone and the browser can't say it was in front.
 
 // How long after one of the two events the other still counts as its pair,
 // and how long the tab brought forward instead has to arrive.
@@ -20,6 +24,7 @@ export interface CloseDeps {
 	touch(tabId: number): void;
 	activate(tabId: number): Promise<unknown>;
 	tabsIn(windowId: number): Promise<number[]>;
+	saveFront(front: Record<string, number>): void;
 	now(): number;
 }
 
@@ -54,16 +59,22 @@ export function createCloseRedirect(d: CloseDeps) {
 	const current = (windowId: number) =>
 		closing && closing.windowId === windowId && d.now() < closing.until ? closing : null;
 
-	// A tab already in front when tabstack starts.
-	function seed(windowId: number, tabId: number) {
-		front.set(windowId, tabId);
+	// On starting: the front tabs saved before the service worker stopped, for
+	// windows still open, else the tabs in front now.
+	function restore(saved: Record<string, number> | undefined, active: { windowId: number; tabId: number }[]) {
+		const open = new Set(active.map((t) => t.windowId));
+		for (const [w, id] of Object.entries(saved ?? {})) if (open.has(Number(w))) front.set(Number(w), id);
+		for (const t of active) if (!front.has(t.windowId)) front.set(t.windowId, t.tabId);
 	}
+
+	const saveFront = () => d.saveFront(Object.fromEntries(front));
 
 	// tabId came to the front of windowId. False when it's Chrome's pick
 	// after a closing, which mustn't go on the stack.
 	function activated(windowId: number, tabId: number): boolean {
 		const previous = front.get(windowId);
 		front.set(windowId, tabId);
+		if (previous !== tabId) saveFront();
 		const c = current(windowId);
 		if (c && c.target === tabId) closing = null;
 		else if (c && c.pick == null) {
@@ -80,6 +91,7 @@ export function createCloseRedirect(d: CloseDeps) {
 	async function removed(windowId: number, tabId: number, windowClosing: boolean): Promise<void> {
 		if (windowClosing) {
 			front.delete(windowId);
+			saveFront();
 			return;
 		}
 		let c: Closing;
@@ -139,10 +151,11 @@ export function createCloseRedirect(d: CloseDeps) {
 
 	function windowClosed(windowId: number) {
 		front.delete(windowId);
+		saveFront();
 		if (closing?.windowId === windowId) closing = null;
 	}
 
-	return { seed, activated, removed, windowClosed };
+	return { restore, activated, removed, windowClosed };
 }
 
 const without = (stack: readonly number[], tabId: number) => stack.filter((id) => id !== tabId);
