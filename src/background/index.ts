@@ -160,12 +160,6 @@ const closeRedirect = createCloseRedirect({
 		stack = s;
 		save();
 	},
-	usedAt: (tabId) => usedAt.get(tabId),
-	setUsedAt: (tabId, at) => {
-		if (at == null) usedAt.delete(tabId);
-		else usedAt.set(tabId, at);
-		save();
-	},
 	touch,
 	activate: (tabId) => api.tabs.update(tabId, { active: true }),
 	tabsIn: async (windowId) => (await api.tabs.query({ windowId })).map((t) => t.id!),
