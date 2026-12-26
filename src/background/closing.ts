@@ -1,6 +1,7 @@
-// Local patch, not part of upstream tabstack: closing the tab in front goes
-// back to the tab used before it, in the same window, instead of the one
-// Chrome picks (the tab to its right, or the tab that opened it).
+// The closeToPrevious setting: closing the tab in front goes back to the tab
+// used before it, in the same window, instead of the one Chrome picks (the
+// tab to its right, or the tab that opened it). Off, as it is by default, no
+// front tabs are kept and nothing is held back from the stack.
 //
 // When the tab in front closes, Chrome tells extensions about the closing
 // (onRemoved) and then about its pick coming forward (onActivated). The pick
@@ -23,7 +24,7 @@ export interface CloseDeps {
 	touch(tabId: number): void;
 	activate(tabId: number): Promise<unknown>;
 	tabsIn(windowId: number): Promise<number[]>;
-	saveFront(front: Record<string, number>): void;
+	saveFront(front: Record<string, number> | null): void; // null once it's off: nothing is kept
 	now(): number;
 }
 
@@ -39,23 +40,37 @@ interface Closing {
 export function createCloseRedirect(d: CloseDeps) {
 	const front = new Map<number, number>(); // window id -> its front tab
 	let closing: Closing | null = null;
+	let on = false;
 
 	const current = (windowId: number) =>
 		closing && closing.windowId === windowId && d.now() < closing.until ? closing : null;
 
 	const saveFront = () => d.saveFront(Object.fromEntries(front));
 
-	// On starting: the front tabs saved before the service worker stopped, for
-	// windows still open, else the tabs in front now.
+	// Turns it on, as the service worker starts or the setting is switched on:
+	// the front tabs saved before the service worker stopped, for windows still
+	// open, else the tabs in front now.
 	function restore(saved: Record<string, number> | undefined, active: { windowId: number; tabId: number }[]) {
+		on = true;
 		const open = new Set(active.map((t) => t.windowId));
 		for (const [w, id] of Object.entries(saved ?? {})) if (open.has(Number(w))) front.set(Number(w), id);
 		for (const t of active) if (!front.has(t.windowId)) front.set(t.windowId, t.tabId);
+		// none saved yet, and the service worker may stop before a tab next comes forward
+		if (!saved) saveFront();
+	}
+
+	// Turns it off: no front tabs are kept, here or in storage.
+	function stop() {
+		on = false;
+		front.clear();
+		closing = null;
+		d.saveFront(null);
 	}
 
 	// tabId came to the front of windowId. False when it's Chrome's pick after
 	// a closing, which mustn't go on the stack.
 	function activated(windowId: number, tabId: number): boolean {
+		if (!on) return true;
 		const previous = front.get(windowId);
 		front.set(windowId, tabId);
 		if (previous !== tabId) saveFront();
@@ -76,6 +91,7 @@ export function createCloseRedirect(d: CloseDeps) {
 	// tabId closed in windowId. Call it before the tab is taken off the stack:
 	// it reads the stack before its first await.
 	async function removed(windowId: number, tabId: number, windowClosing: boolean): Promise<void> {
+		if (!on) return;
 		if (windowClosing) {
 			front.delete(windowId);
 			saveFront();
@@ -114,12 +130,13 @@ export function createCloseRedirect(d: CloseDeps) {
 	}
 
 	function windowClosed(windowId: number) {
+		if (!on) return;
 		front.delete(windowId);
 		saveFront();
 		if (closing?.windowId === windowId) closing = null;
 	}
 
-	return { restore, activated, removed, windowClosed };
+	return { restore, stop, activated, removed, windowClosed };
 }
 
 const without = (stack: readonly number[], tabId: number) => stack.filter((id) => id !== tabId);

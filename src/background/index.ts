@@ -58,7 +58,7 @@ interface SessionStore extends ThumbStore {
 	stack?: number[];
 	usedAt?: Record<string, number>;
 	inCall?: Record<string, number[]>;
-	front?: Record<string, number>; // window id -> its front tab (closing.ts)
+	front?: Record<string, number>; // window id -> its front tab, while closeToPrevious is on (closing.ts)
 }
 
 let stack: number[] = []; // tab ids, most recent first
@@ -100,14 +100,24 @@ async function load() {
 	for (const [id, frames] of Object.entries(saved.inCall ?? {})) {
 		if (ids.has(Number(id))) inCall.set(Number(id), new Set(frames));
 	}
-	closeRedirect.restore(
-		saved.front,
-		tabs.filter((t) => t.active).map((t) => ({ windowId: t.windowId, tabId: t.id! })),
-	);
+	if (settings.closeToPrevious) closeRedirect.restore(saved.front, frontTabs(tabs));
+	else if (saved.front) closeRedirect.stop(); // turned off while the service worker was stopped
 	await thumbnails.load(saved, tabs);
 }
 
-onSettingsChange((s) => (settings = s));
+onSettingsChange(async (s) => {
+	await ready;
+	const was = settings.closeToPrevious;
+	settings = s;
+	if (s.closeToPrevious === was) return;
+	if (s.closeToPrevious) {
+		const tabs = await api.tabs.query({ active: true });
+		// unless it was turned off again meanwhile
+		if (settings.closeToPrevious) closeRedirect.restore(undefined, frontTabs(tabs));
+	} else {
+		closeRedirect.stop();
+	}
+});
 
 function save() {
 	api.storage.session.set({ stack, usedAt: Object.fromEntries(usedAt) });
@@ -152,8 +162,9 @@ function saveCalls() {
 
 const isCall = (tab: chrome.tabs.Tab) => inCall.has(tab.id!) || CALL_PAGES.test(tab.url ?? "");
 
-// Local patch (closing.ts): closing the tab in front goes back to the tab
-// used before it, not the one Chrome picks.
+// The closeToPrevious setting (closing.ts): closing the tab in front goes back
+// to the tab used before it, not the one Chrome picks. Off by default, when
+// these listeners change nothing.
 const closeRedirect = createCloseRedirect({
 	stack: () => stack,
 	setStack: (s) => {
@@ -163,9 +174,14 @@ const closeRedirect = createCloseRedirect({
 	touch,
 	activate: (tabId) => api.tabs.update(tabId, { active: true }),
 	tabsIn: async (windowId) => (await api.tabs.query({ windowId })).map((t) => t.id!),
-	saveFront: (front) => api.storage.session.set({ front }),
+	saveFront: (front) => (front ? api.storage.session.set({ front }) : api.storage.session.remove("front")),
 	now: () => Date.now(),
 });
+
+// Each window's front tab, of the tabs given.
+function frontTabs(tabs: chrome.tabs.Tab[]) {
+	return tabs.filter((t) => t.active).map((t) => ({ windowId: t.windowId, tabId: t.id! }));
+}
 
 api.windows.onRemoved.addListener((windowId) => closeRedirect.windowClosed(windowId));
 

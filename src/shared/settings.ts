@@ -17,6 +17,7 @@ export interface Settings {
 	includeClosed: boolean;
 	thisWindowOnly: boolean;
 	showTimings: boolean;
+	closeToPrevious: boolean; // background/closing.ts
 }
 
 export const DEFAULTS: Settings = {
@@ -26,6 +27,7 @@ export const DEFAULTS: Settings = {
 	includeClosed: false,
 	thisWindowOnly: false,
 	showTimings: false,
+	closeToPrevious: false,
 };
 
 // Pre-release 1.2 builds stored a cleared search key as searchShortcut: null,

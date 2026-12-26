@@ -3,17 +3,20 @@ import { CLOSE_GAP, createCloseRedirect } from "./closing";
 import { putFirst } from "./stack";
 
 // A browser with tabs in windows, a stack kept the way index.ts keeps it,
-// and Chrome's own pick when the front tab closes.
+// and Chrome's own pick when the front tab closes. The setting is on unless
+// on is false.
 function browser(
 	windows: Record<number, number[]>,
 	stack: number[],
 	front: Record<number, number>,
 	saved?: Record<string, number>,
+	on = true,
 ) {
 	let now = 1_000_000;
 	const tabsIn = new Map(Object.entries(windows).map(([w, ids]) => [Number(w), [...ids]]));
 	const activated: number[] = [];
-	const state = { stack: [...stack], savedFront: {} as Record<string, number> };
+	// savedFront: undefined until something is saved, null once it's removed
+	const state = { stack: [...stack], savedFront: undefined as Record<string, number> | null | undefined };
 
 	const r = createCloseRedirect({
 		stack: () => state.stack,
@@ -26,10 +29,12 @@ function browser(
 		saveFront: (f) => (state.savedFront = f),
 		now: () => now,
 	});
-	r.restore(
-		saved,
-		Object.entries(front).map(([w, id]) => ({ windowId: Number(w), tabId: id })),
-	);
+	// The setting turned on, with these tabs in front.
+	const turnOn = (front: Record<number, number>, saved?: Record<string, number>) => {
+		const active = Object.entries(front).map(([w, id]) => ({ windowId: Number(w), tabId: id }));
+		r.restore(saved, active);
+	};
+	if (on) turnOn(front, saved);
 
 	// What index.ts does on each event.
 	const onActivated = (w: number, id: number) => {
@@ -44,7 +49,7 @@ function browser(
 		);
 		await p;
 	};
-	return { state, activated, onActivated, onRemoved, tick: (ms: number) => (now += ms) };
+	return { state, activated, onActivated, onRemoved, turnOn, turnOff: r.stop, tick: (ms: number) => (now += ms) };
 }
 
 describe("closing the tab in front", () => {
@@ -140,6 +145,57 @@ describe("switching to a tab that then closes the one left", () => {
 		await closing;
 		expect(b.activated).toEqual([]);
 		expect(b.state.stack).toEqual([3, 1, 4, 9, 2]);
+	});
+});
+
+describe("the setting", () => {
+	// as above: window 1 holds 1..4, used 2, then 4, last 1 (in front)
+	const windows = { 1: [1, 2, 3, 4], 2: [9] };
+	const off = () => browser(windows, [1, 4, 9, 2, 3], {}, undefined, false);
+	const on = () => browser(windows, [1, 4, 9, 2, 3], { 1: 1, 2: 9 });
+
+	test("off: Chrome's pick stays, and nothing is kept", async () => {
+		const b = off();
+		const closing = b.onRemoved(1, 1);
+		b.onActivated(1, 2);
+		await closing;
+		expect(b.activated).toEqual([]);
+		expect(b.state.stack).toEqual([2, 4, 9, 3]);
+		expect(b.state.savedFront).toBeUndefined();
+	});
+
+	test("turned on: the tabs in front then are kept, and saved at once", async () => {
+		const b = off();
+		b.onActivated(1, 4); // not kept while off
+		b.turnOn({ 1: 4, 2: 9 });
+		expect(b.state.savedFront).toEqual({ 1: 4, 2: 9 });
+		const closing = b.onRemoved(1, 4);
+		b.onActivated(1, 3); // Chrome picks the tab to the left of the last
+		await closing;
+		expect(b.activated).toEqual([1]);
+	});
+
+	test("turned off: the front tabs are forgotten, in storage too", async () => {
+		const b = on();
+		b.turnOff();
+		expect(b.state.savedFront).toBeNull();
+		b.onActivated(1, 3);
+		expect(b.state.savedFront).toBeNull();
+		const closing = b.onRemoved(1, 3);
+		b.onActivated(1, 4);
+		await closing;
+		expect(b.activated).toEqual([]);
+		expect(b.state.stack).toEqual([4, 1, 9, 2]);
+	});
+
+	test("turned off while the front tab closes: Chrome's pick stays", async () => {
+		const b = on();
+		const closing = b.onRemoved(1, 1);
+		b.turnOff();
+		b.onActivated(1, 2);
+		await closing;
+		expect(b.activated).toEqual([]);
+		expect(b.state.stack).toEqual([2, 4, 9, 3]);
 	});
 });
 
