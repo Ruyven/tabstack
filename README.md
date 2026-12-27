@@ -53,6 +53,7 @@ Click the toolbar icon to change the shortcuts and a few switches:
 - switch straight to the tab when search finds only one
 - include recently closed tabs in search
 - cycle through the current window's tabs only (search still covers every window)
+- go back to your last tab when you close one, not the tab beside it (Chrome, Brave, Edge and Chromium)
 - show how long each step of a switch takes, for debugging
 
 Chrome doesn't let an extension change its own shortcuts, so there Change opens `chrome://extensions/shortcuts`. In Firefox you record the new one right in the popup. The toolbar icon turns red when another extension already has Cmd+J.
@@ -60,7 +61,7 @@ Chrome doesn't let an extension change its own shortcuts, so there Change opens 
 Cmd+/, search on web pages, is tabstack's own, so you record a new one in the popup in either browser. Clear turns it off, for sites that want the key themselves, like code editors that comment out a line with it.
 
 <p align="center">
-  <img src="store/screenshot-4-settings.png" width="560" alt="The settings popup, with the shortcuts drawn as keycaps above four switches">
+  <img src="store/screenshot-4-settings.png" width="560" alt="The settings popup, with the shortcuts drawn as keycaps above five switches">
 </p>
 
 ## Browser pages

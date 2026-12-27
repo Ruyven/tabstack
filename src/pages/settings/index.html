@@ -483,6 +483,11 @@
 							<span class="label">Cycle through this window's tabs only</span>
 							<input type="checkbox" id="this-window-only" />
 						</label>
+						<!-- Chrome only: settings.js hides it in Firefox, where it's untested -->
+						<label class="row" id="close-to-previous-row">
+							<span class="label">Go back to your last tab when you close one<small>Default: the tab beside it</small></span>
+							<input type="checkbox" id="close-to-previous" />
+						</label>
 						<label class="row">
 							<span class="label">Show timings<small>For debugging: how long each step of a switch takes</small></span>
 							<input type="checkbox" id="show-timings" />

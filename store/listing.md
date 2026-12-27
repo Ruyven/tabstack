@@ -48,6 +48,7 @@ Click the toolbar icon to:
 - turn off switching when search finds a single tab
 - include recently closed tabs in search
 - cycle through the current window's tabs only
+- go back to your last tab when you close one, not the tab beside it
 
 If you use more than one Chrome profile, an optional helper app connects tabstack in each of them. Ctrl+Cmd+Right and Left switch between profiles, Cmd+J goes back to your last tab whichever profile it's in, search covers every profile's tabs, and links you list for a profile open there from any profile. Nothing changes unless you set it up; see https://tabstack.alethi.dev for how.
 

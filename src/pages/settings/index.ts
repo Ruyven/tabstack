@@ -181,10 +181,13 @@ for (const [id, key] of [
 	["auto-switch", "autoSwitch"],
 	["include-closed", "includeClosed"],
 	["this-window-only", "thisWindowOnly"],
+	["close-to-previous", "closeToPrevious"],
 	["show-timings", "showTimings"],
 ] as const) {
 	$(id).addEventListener("change", (e) => api.storage.sync.set({ [key]: (e.target as HTMLInputElement).checked }));
 }
+// background/closing.ts goes by the order Chrome reports a closing in, which hasn't been checked in Firefox
+$("close-to-previous-row").hidden = isFirefox;
 
 async function refresh() {
 	const s = await loadSettings();
@@ -202,6 +205,7 @@ async function refresh() {
 	$<HTMLInputElement>("auto-switch").checked = s.autoSwitch;
 	$<HTMLInputElement>("include-closed").checked = s.includeClosed;
 	$<HTMLInputElement>("this-window-only").checked = s.thisWindowOnly;
+	$<HTMLInputElement>("close-to-previous").checked = s.closeToPrevious;
 	$<HTMLInputElement>("show-timings").checked = s.showTimings;
 }
 
